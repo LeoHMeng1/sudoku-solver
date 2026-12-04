@@ -1,0 +1,2043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SUDOKU</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border-thin: #cbd5e1;
+      --border-thick: #1e293b;
+      --focus-bg: #e0f2fe;
+      --focus-ring: #0284c7;
+      --conflict-bg: #fee2e2;
+      --conflict-text: #dc2626;
+      --solved-bg: #eff6ff;
+      --solved-text: #1d4ed8;
+      --manual-bg: #f0fdfa;
+      --manual-text: #0d9488;
+      --clue-text: #0f172a;
+      --tryout-text: #be185d;
+      --step-active-bg: #fef9c3;
+      --step-active-ring: #ca8a04;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 540px;
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      letter-spacing: 0.06em;
+    }
+
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .api-bar {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px;
+      border: 1px solid var(--border-thin);
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+
+    .api-bar.open {
+      display: block;
+    }
+
+    .api-bar-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .api-bar input {
+      flex: 1;
+      padding: 8px 10px;
+      border: 1px solid var(--border-thin);
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .api-note {
+      margin: 6px 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border: 2px solid var(--border-thick);
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--border-thin);
+      gap: 1px;
+    }
+
+    .cell {
+      width: 100%;
+      height: 100%;
+      border: none;
+      text-align: center;
+      font-size: clamp(1.1rem, 3.5vw, 1.5rem);
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      padding: 0;
+      outline: none;
+      caret-color: transparent;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .cell:focus {
+      background: var(--focus-bg);
+      box-shadow: inset 0 0 0 2px var(--focus-ring);
+      z-index: 2;
+    }
+
+    .cell.solved-cell {
+      background: var(--solved-bg);
+      color: var(--solved-text);
+    }
+
+    .cell.manual-cell {
+      background: var(--manual-bg);
+      color: var(--manual-text);
+      font-weight: 600;
+    }
+
+    .cell.clue-cell,
+    .cell.clue-locked {
+      font-weight: 700;
+      color: var(--clue-text);
+      background: #ffffff;
+    }
+
+    .cell.tryout-cell {
+      color: var(--tryout-text);
+    }
+
+    .cell.latest-step {
+      background: var(--step-active-bg);
+      box-shadow: inset 0 0 0 2px var(--step-active-ring);
+      z-index: 3;
+    }
+
+    .cell[data-col="2"],
+    .cell[data-col="5"] {
+      border-right: 2px solid var(--border-thick);
+    }
+
+    .cell[data-row="2"],
+    .cell[data-row="5"] {
+      border-bottom: 2px solid var(--border-thick);
+    }
+
+    .cell.conflict {
+      background: var(--conflict-bg) !important;
+      color: var(--conflict-text) !important;
+      font-weight: 700;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .control-group:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    button {
+      border: 1px solid var(--border-thin);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f1f5f9;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    /* Row 1: Input & Clues semantic colors */
+    button.input-btn {
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+      color: #0369a1;
+    }
+
+    button.input-btn:hover:not(:disabled) {
+      background: #bae6fd;
+      border-color: #38bdf8;
+    }
+
+    button.file-btn {
+      background: #f0f9ff;
+      border-color: #bae6fd;
+      color: #0284c7;
+    }
+
+    button.file-btn:hover:not(:disabled) {
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+    }
+
+    button.lock-btn.unlocked {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+
+    button.lock-btn.unlocked:hover:not(:disabled) {
+      background: #fde68a;
+    }
+
+    button.lock-btn.locked {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+      color: #334155;
+    }
+
+    button.lock-btn.locked:hover:not(:disabled) {
+      background: #e2e8f0;
+    }
+
+    /* Row 2: Solve & Grid semantic colors */
+    button.step-btn {
+      background: #4f46e5;
+      border-color: #4f46e5;
+      color: #ffffff;
+    }
+
+    button.step-btn:hover:not(:disabled) {
+      background: #4338ca;
+    }
+
+    button.solve-btn {
+      background: #059669;
+      border-color: #059669;
+      color: #ffffff;
+    }
+
+    button.solve-btn:hover:not(:disabled) {
+      background: #047857;
+    }
+
+    button.reset-btn {
+      background: #fffbeb;
+      border-color: #fcd34d;
+      color: #92400e;
+    }
+
+    button.reset-btn:hover:not(:disabled) {
+      background: #fef3c7;
+    }
+
+    button.clear-btn {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+
+    button.clear-btn:hover:not(:disabled) {
+      background: #fee2e2;
+    }
+
+    /* Row 3: Export semantic colors */
+    button.export-btn {
+      background: #1e293b;
+      border-color: #1e293b;
+      color: #ffffff;
+    }
+
+    button.export-btn:hover:not(:disabled) {
+      background: #0f172a;
+    }
+
+    button.copy-btn {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+
+    button.copy-btn:hover:not(:disabled) {
+      background: #f8fafc;
+      border-color: #94a3b8;
+    }
+
+    button.small {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+
+    .camera-panel {
+      display: none;
+      margin-top: 16px;
+      padding: 12px;
+      border: 1px solid var(--border-thin);
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+
+    .camera-panel.open {
+      display: block;
+    }
+
+    .camera-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0f172a;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .camera-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .camera-note {
+      margin: 8px 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .photo-preview-wrap {
+      display: none;
+      margin-top: 16px;
+      padding: 12px;
+      border: 1px solid var(--border-thin);
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+
+    .photo-preview-wrap.visible {
+      display: block;
+    }
+
+    .photo-preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .photo-preview-header span {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .photo-preview-img {
+      display: block;
+      max-width: 100%;
+      max-height: 260px;
+      width: auto;
+      height: auto;
+      margin: 0 auto;
+      border-radius: 6px;
+      border: 1px solid var(--border-thin);
+      background: #ffffff;
+    }
+
+    .status {
+      margin-top: 12px;
+      min-height: 20px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .status.error {
+      color: var(--conflict-text);
+      font-weight: 500;
+    }
+
+    .check-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+
+    .check-banner.pass {
+      display: block;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+    }
+
+    .check-banner.fail {
+      display: block;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+
+    .trace-box,
+    .output-box {
+      margin-top: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .trace-log {
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      border: 1px solid var(--border-thin);
+      border-radius: 8px;
+      background: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 92px;
+      padding: 10px;
+      border: 1px solid var(--border-thin);
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      color: var(--text);
+      background: #f8fafc;
+      resize: vertical;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="header-row">
+      <h1>SUDOKU</h1>
+      <button type="button" class="small" id="toggleApiBtn">API Key</button>
+    </div>
+    <p class="subtitle">Click or use arrow keys to move; type 1–9 to enter clues, Backspace/Delete/0 to clear, scan/upload a photo, or solve step by step.</p>
+
+    <section id="apiBar" class="api-bar" aria-label="Gemini API Key Configuration">
+      <label for="apiKeyInput">Gemini API Key (Saved Locally in Browser)</label>
+      <div class="api-bar-row">
+        <input type="password" id="apiKeyInput" placeholder="AIzaSy..." autocomplete="off" />
+        <button type="button" class="primary small" id="saveApiBtn">Save</button>
+      </div>
+      <p class="api-note">Used directly in your browser to call Gemini 3.5 Flash-Lite for reading uploaded or captured Sudoku images.</p>
+    </section>
+
+    <div id="grid" class="grid" role="grid" aria-label="Sudoku 9 by 9 input grid"></div>
+
+    <div class="controls">
+      <div class="control-group" role="group" aria-label="Input and Clues">
+        <button type="button" class="input-btn" id="scanCameraBtn">Scan Camera</button>
+        <button type="button" class="input-btn" id="uploadPhotoBtn">Upload Photo</button>
+        <input type="file" id="photoInput" accept="image/*" hidden />
+        <button type="button" class="file-btn" id="saveCluesBtn" title="Download current clues as a JSON file">Save Clues</button>
+        <button type="button" class="file-btn" id="loadCluesBtn" title="Load clues from a saved JSON file">Load Clues</button>
+        <input type="file" id="cluesFileInput" accept=".json,application/json" hidden />
+        <button type="button" class="lock-btn unlocked" id="lockCluesBtn">Lock Clues</button>
+      </div>
+      <div class="control-group" role="group" aria-label="Solve and Grid">
+        <button type="button" class="step-btn" id="stepBtn">Step by Step</button>
+        <button type="button" class="solve-btn" id="solveBtn">Solve</button>
+        <button type="button" class="reset-btn" id="resetCluesBtn">Reset to Clues</button>
+        <button type="button" class="clear-btn" id="clearBtn">Clear Grid</button>
+      </div>
+      <div class="control-group" role="group" aria-label="Export">
+        <button type="button" class="export-btn" id="exportBtn">Export Puzzle</button>
+        <button type="button" class="copy-btn" id="copyBtn">Copy Output</button>
+      </div>
+    </div>
+
+    <section id="cameraPanel" class="camera-panel" aria-label="Camera Sudoku Scanner">
+      <div class="camera-stage">
+        <video id="videoEl" autoplay playsinline muted></video>
+      </div>
+      <p class="camera-note">Frame the 9×9 Sudoku puzzle clearly, then capture to extract digits with Gemini.</p>
+      <div class="camera-actions">
+        <button type="button" class="primary" id="captureBtn">Capture &amp; Read</button>
+        <button type="button" id="closeCameraBtn">Close Camera</button>
+      </div>
+    </section>
+
+    <section id="photoPreviewWrap" class="photo-preview-wrap" aria-label="Scanned puzzle image">
+      <div class="photo-preview-header">
+        <span>Scanned Image</span>
+        <button type="button" class="small" id="hidePhotoBtn">Hide</button>
+      </div>
+      <img id="photoPreview" class="photo-preview-img" alt="Sudoku puzzle preview" />
+    </section>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="checkBanner" class="check-banner" role="region" aria-label="Post-solve Sudoku rules verification"></div>
+
+    <div class="trace-box">
+      <label for="traceLog">Solver Steps &amp; Reasoning</label>
+      <div id="traceLog" class="trace-log">Enter or scan a puzzle and click Step by Step or Solve.</div>
+    </div>
+
+    <div class="output-box">
+      <label for="output">Current / Solved State (81-Char String &amp; 9x9 Matrix)</label>
+      <textarea id="output" readonly placeholder="Click 'Export Puzzle' or 'Solve' to generate grid data..."></textarea>
+    </div>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "sudoku_gemini_api_key";
+    const GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+    // Concise rule descriptions mapped by solver rule ID
+    const RULE_DESCRIPTIONS = {
+      1: "only candidate in cell",
+      2: "only candidate in row",
+      3: "only candidate in column",
+      4: "only candidate in block",
+      5: "try-out"
+    };
+
+    // Helper to format each reasoning entry consistently
+    function formatReasoningStep(stepNumber, rowIndex, colIndex, filledNumber, ruleId) {
+      const reason = RULE_DESCRIPTIONS[ruleId] || `rule #${ruleId}`;
+      return `${stepNumber}. (${rowIndex + 1}, ${colIndex + 1}): ${filledNumber}  (${reason})`;
+    }
+
+    const gridEl = document.getElementById("grid");
+    const statusEl = document.getElementById("status");
+    const checkBannerEl = document.getElementById("checkBanner");
+    const traceLogEl = document.getElementById("traceLog");
+    const outputEl = document.getElementById("output");
+    const toggleApiBtn = document.getElementById("toggleApiBtn");
+    const apiBar = document.getElementById("apiBar");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const saveApiBtn = document.getElementById("saveApiBtn");
+    const scanCameraBtn = document.getElementById("scanCameraBtn");
+    const uploadPhotoBtn = document.getElementById("uploadPhotoBtn");
+    const photoInput = document.getElementById("photoInput");
+    const saveCluesBtn = document.getElementById("saveCluesBtn");
+    const loadCluesBtn = document.getElementById("loadCluesBtn");
+    const cluesFileInput = document.getElementById("cluesFileInput");
+    const lockCluesBtn = document.getElementById("lockCluesBtn");
+    const stepBtn = document.getElementById("stepBtn");
+    const solveBtn = document.getElementById("solveBtn");
+    const resetCluesBtn = document.getElementById("resetCluesBtn");
+    const cameraPanel = document.getElementById("cameraPanel");
+    const videoEl = document.getElementById("videoEl");
+    const captureBtn = document.getElementById("captureBtn");
+    const closeCameraBtn = document.getElementById("closeCameraBtn");
+    const photoPreviewWrap = document.getElementById("photoPreviewWrap");
+    const photoPreview = document.getElementById("photoPreview");
+    const hidePhotoBtn = document.getElementById("hidePhotoBtn");
+
+    const cells = Array.from({ length: 9 }, () => Array(9).fill(null));
+    let solvedCellModes = new Map();
+    let latestStepKey = null;
+    let mediaStream = null;
+    let isProcessing = false;
+
+    // Saved initial input clues before solving / stepping
+    let savedInputGrid = null;
+    let cluesLocked = false;
+
+    // Step-by-step playback session state
+    let stepSession = null;
+
+    function updateControlStates(state = null) {
+      let hasConflicts = false;
+      let clueCount = 0;
+
+      if (state) {
+        hasConflicts = state.hasConflicts;
+        clueCount = state.clueCount;
+      } else {
+        const matrix = getMatrix();
+        clueCount = matrix.flat().filter((v) => v !== 0).length;
+        hasConflicts = document.querySelectorAll(".cell.conflict").length > 0;
+      }
+
+      scanCameraBtn.disabled = isProcessing;
+      uploadPhotoBtn.disabled = isProcessing;
+      loadCluesBtn.disabled = isProcessing;
+      captureBtn.disabled = isProcessing;
+
+      const exportableClues = cluesLocked && savedInputGrid ? savedInputGrid : getMatrix();
+      const exportableCount = exportableClues.flat().filter((v) => v !== 0).length;
+      saveCluesBtn.disabled = isProcessing || exportableCount === 0;
+
+      if (isProcessing) {
+        lockCluesBtn.disabled = true;
+        stepBtn.disabled = true;
+        solveBtn.disabled = true;
+        resetCluesBtn.disabled = true;
+        return;
+      }
+
+      if (!cluesLocked) {
+        lockCluesBtn.disabled = clueCount === 0 || hasConflicts;
+        stepBtn.disabled = true;
+        solveBtn.disabled = true;
+        resetCluesBtn.disabled = true;
+      } else {
+        lockCluesBtn.disabled = false;
+        stepBtn.disabled = hasConflicts;
+        solveBtn.disabled = hasConflicts;
+        resetCluesBtn.disabled = false;
+      }
+    }
+
+    function updateLockUI() {
+      lockCluesBtn.textContent = cluesLocked ? "Edit Clues" : "Lock Clues";
+      lockCluesBtn.classList.toggle("unlocked", !cluesLocked);
+      lockCluesBtn.classList.toggle("locked", cluesLocked);
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const isClue = cluesLocked && savedInputGrid && savedInputGrid[r][c] !== 0;
+          cells[r][c].readOnly = Boolean(isClue);
+          cells[r][c].classList.toggle("clue-locked", Boolean(isClue));
+          cells[r][c].classList.toggle("clue-cell", Boolean(isClue));
+        }
+      }
+      updateControlStates();
+    }
+
+    function lockCurrentClues(matrix = getMatrix(), announce = false) {
+      savedInputGrid = cloneGrid(matrix);
+      cluesLocked = true;
+      updateLockUI();
+      if (announce) {
+        const clueCount = savedInputGrid.flat().filter((v) => v !== 0).length;
+        statusEl.textContent = `Locked ${clueCount} initial clue(s). Any digits you enter now are tracked as manual solve entries.`;
+        statusEl.className = "status";
+      }
+    }
+
+    function unlockCluesForEditing() {
+      cluesLocked = false;
+      resetStepSession();
+      clearCheckBanner();
+      // Promote current board values to editable clues and clear manual/solver tags
+      savedInputGrid = null;
+      solvedCellModes = new Map();
+      updateLockUI();
+      validateAndHighlight();
+      statusEl.textContent = "Edit Clues mode: type or clear digits to modify the initial puzzle clues.";
+      statusEl.className = "status";
+    }
+
+    function clearCheckBanner() {
+      checkBannerEl.className = "check-banner";
+      checkBannerEl.textContent = "";
+    }
+
+    function resetStepSession() {
+      stepSession = null;
+      latestStepKey = null;
+      stepBtn.textContent = "Step by Step";
+    }
+
+    function cloneGrid(grid) {
+      return grid.map((row) => row.slice());
+    }
+
+    function hasAnySolvedCells() {
+      return solvedCellModes.size > 0 || Boolean(stepSession);
+    }
+
+    function resetToClues() {
+      if (!cluesLocked || !savedInputGrid) {
+        statusEl.textContent = "Lock clues first before resetting to clues.";
+        statusEl.className = "status";
+        return;
+      }
+
+      const restored = cloneGrid(savedInputGrid);
+      resetStepSession();
+      clearCheckBanner();
+      cluesLocked = true;
+      setMatrix(restored, new Map());
+      updateLockUI();
+      outputEl.value = "";
+      traceLogEl.textContent = "Reset to initial clues. Fill cells manually, or click Step by Step or Solve.";
+      statusEl.textContent = "Grid reset to initial clues (manual and solver entries cleared).";
+      statusEl.className = "status";
+    }
+
+    function getApiKey() {
+      if (typeof window.__GEMINI_API_KEY__ === "string" && window.__GEMINI_API_KEY__.trim()) {
+        return window.__GEMINI_API_KEY__.trim();
+      }
+      try {
+        return (localStorage.getItem(STORAGE_KEY) || "").trim();
+      } catch {
+        return "";
+      }
+    }
+
+    function initApiKeyUI() {
+      const saved = getApiKey();
+      if (saved) {
+        apiKeyInput.value = saved;
+      }
+      toggleApiBtn.addEventListener("click", () => {
+        apiBar.classList.toggle("open");
+        if (apiBar.classList.contains("open")) {
+          apiKeyInput.focus();
+        }
+      });
+      saveApiBtn.addEventListener("click", () => {
+        const val = apiKeyInput.value.trim();
+        try {
+          if (val) {
+            localStorage.setItem(STORAGE_KEY, val);
+            apiBar.classList.remove("open");
+            statusEl.textContent = "Gemini API key saved locally.";
+            statusEl.className = "status";
+          } else {
+            localStorage.removeItem(STORAGE_KEY);
+            statusEl.textContent = "Gemini API key cleared.";
+            statusEl.className = "status";
+          }
+        } catch {
+          apiBar.classList.remove("open");
+          statusEl.textContent = "API key set for this session.";
+          statusEl.className = "status";
+        }
+      });
+    }
+
+    function buildGrid() {
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const input = document.createElement("input");
+          input.type = "text";
+          input.inputMode = "numeric";
+          input.maxLength = 1;
+          input.className = "cell";
+          input.dataset.row = r;
+          input.dataset.col = c;
+          input.setAttribute("aria-label", `Row ${r + 1}, Column ${c + 1}`);
+
+          input.addEventListener("keydown", (e) => handleKeyDown(e, r, c));
+          input.addEventListener("input", (e) => handleInput(e, r, c));
+          input.addEventListener("focus", () => input.select());
+
+          cells[r][c] = input;
+          gridEl.appendChild(input);
+        }
+      }
+    }
+
+    function focusCell(r, c) {
+      const wrappedR = (r + 9) % 9;
+      const wrappedC = (c + 9) % 9;
+      cells[wrappedR][wrappedC].focus();
+    }
+
+    function handleKeyDown(e, r, c) {
+      switch (e.key) {
+        case "ArrowUp":
+          e.preventDefault();
+          focusCell(r - 1, c);
+          break;
+        case "ArrowDown":
+          e.preventDefault();
+          focusCell(r + 1, c);
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          focusCell(r, c - 1);
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          focusCell(r, c + 1);
+          break;
+        case "Backspace":
+        case "Delete":
+        case "0":
+          e.preventDefault();
+          if (cluesLocked && savedInputGrid && savedInputGrid[r][c] !== 0) {
+            statusEl.textContent = "Initial clue is locked. Click 'Edit Clues' to modify initial clues.";
+            statusEl.className = "status";
+            return;
+          }
+          solvedCellModes.delete(`${r},${c}`);
+          cells[r][c].value = "";
+          resetStepSession();
+          clearCheckBanner();
+          if (!cluesLocked) {
+            savedInputGrid = null;
+          }
+          validateAndHighlight();
+          break;
+      }
+    }
+
+    function handleInput(e, r, c) {
+      if (cluesLocked && savedInputGrid && savedInputGrid[r][c] !== 0) {
+        e.target.value = String(savedInputGrid[r][c]);
+        return;
+      }
+      const cleaned = e.target.value.replace(/[^1-9]/g, "");
+      e.target.value = cleaned ? cleaned[cleaned.length - 1] : "";
+      resetStepSession();
+      clearCheckBanner();
+
+      if (cluesLocked) {
+        if (e.target.value) {
+          solvedCellModes.set(`${r},${c}`, "manual");
+        } else {
+          solvedCellModes.delete(`${r},${c}`);
+        }
+      } else {
+        solvedCellModes.delete(`${r},${c}`);
+        savedInputGrid = null;
+      }
+
+      const { matrix, hasConflicts } = validateAndHighlight();
+      if (cluesLocked && savedInputGrid && isFilled(matrix) && !hasConflicts) {
+        const ruleCheck = autoCheckSudokuRules(savedInputGrid, matrix);
+        checkBannerEl.className = `check-banner ${ruleCheck.passed ? "pass" : "fail"}`;
+        checkBannerEl.textContent = ruleCheck.summary;
+        if (ruleCheck.passed) {
+          statusEl.textContent = "Congratulations! Manual solution verified.";
+          statusEl.className = "status";
+        }
+      }
+      if (e.target.value) {
+        focusCell(r, c + (c < 8 ? 1 : 0));
+      }
+    }
+
+    function getMatrix() {
+      return cells.map((row) =>
+        row.map((cell) => (cell.value ? Number(cell.value) : 0))
+      );
+    }
+
+    function validateAndHighlight() {
+      const matrix = getMatrix();
+      const conflicted = new Set();
+
+      for (let i = 0; i < 9; i++) {
+        const rowMap = new Map();
+        for (let c = 0; c < 9; c++) {
+          const val = matrix[i][c];
+          if (!val) continue;
+          if (!rowMap.has(val)) rowMap.set(val, []);
+          rowMap.get(val).push([i, c]);
+        }
+        for (const coords of rowMap.values()) {
+          if (coords.length > 1) coords.forEach(([r, c]) => conflicted.add(`${r},${c}`));
+        }
+
+        const colMap = new Map();
+        for (let r = 0; r < 9; r++) {
+          const val = matrix[r][i];
+          if (!val) continue;
+          if (!colMap.has(val)) colMap.set(val, []);
+          colMap.get(val).push([r, i]);
+        }
+        for (const coords of colMap.values()) {
+          if (coords.length > 1) coords.forEach(([r, c]) => conflicted.add(`${r},${c}`));
+        }
+      }
+
+      for (let boxR = 0; boxR < 9; boxR += 3) {
+        for (let boxC = 0; boxC < 9; boxC += 3) {
+          const boxMap = new Map();
+          for (let r = boxR; r < boxR + 3; r++) {
+            for (let c = boxC; c < boxC + 3; c++) {
+              const val = matrix[r][c];
+              if (!val) continue;
+              if (!boxMap.has(val)) boxMap.set(val, []);
+              boxMap.get(val).push([r, c]);
+            }
+          }
+          for (const coords of boxMap.values()) {
+            if (coords.length > 1) coords.forEach(([r, c]) => conflicted.add(`${r},${c}`));
+          }
+        }
+      }
+
+      let clueCount = 0;
+      let manualCount = 0;
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          if (matrix[r][c] !== 0) clueCount++;
+          const key = `${r},${c}`;
+          const mode = solvedCellModes.get(key);
+          const isManual = mode === "manual";
+          const isSolverStep = typeof mode === "number";
+          if (isManual) manualCount++;
+
+          cells[r][c].classList.toggle("solved-cell", isSolverStep);
+          cells[r][c].classList.toggle("manual-cell", isManual);
+          cells[r][c].classList.toggle("tryout-cell", mode === 5);
+          cells[r][c].classList.toggle("latest-step", latestStepKey === key);
+          cells[r][c].classList.toggle("conflict", conflicted.has(key));
+        }
+      }
+
+      if (conflicted.size > 0) {
+        statusEl.textContent = `Warning: ${conflicted.size} cell(s) have duplicate values in a row, column, or 3x3 box.`;
+        statusEl.className = "status error";
+      } else if (cluesLocked && savedInputGrid) {
+        const initialCount = savedInputGrid.flat().filter((v) => v !== 0).length;
+        const solverCount = solvedCellModes.size - manualCount;
+        statusEl.textContent = `${initialCount} locked clue(s), ${manualCount} manual entr${manualCount === 1 ? "y" : "ies"}${solverCount > 0 ? `, ${solverCount} solver-filled` : ""}.`;
+        statusEl.className = "status";
+      } else {
+        statusEl.textContent = clueCount > 0
+          ? `${clueCount} clue${clueCount === 1 ? "" : "s"} in grid (unlocked — click Lock Clues to solve).`
+          : "0 clues in grid. Enter clues or scan/upload a puzzle.";
+        statusEl.className = "status";
+      }
+
+      const resultState = { matrix, hasConflicts: conflicted.size > 0, clueCount };
+      updateControlStates(resultState);
+      return resultState;
+    }
+
+    function setMatrix(matrix, modes = new Map()) {
+      solvedCellModes = modes;
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const val = matrix[r]?.[c] ?? 0;
+          cells[r][c].value = val >= 1 && val <= 9 ? String(val) : "";
+        }
+      }
+      validateAndHighlight();
+    }
+
+    function cloneCandidates(candidates) {
+      return candidates.map((list) => list.slice());
+    }
+
+    function isFilled(grid) {
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          if (grid[r][c] === 0) return false;
+        }
+      }
+      return true;
+    }
+
+    function isValidSolution(grid) {
+      for (let i = 0; i < 9; i++) {
+        const rowSet = new Set();
+        const colSet = new Set();
+        const blockSet = new Set();
+        const blockRow = Math.floor(i / 3);
+        const blockCol = i % 3;
+
+        for (let k = 0; k < 9; k++) {
+          const rVal = grid[i][k];
+          const cVal = grid[k][i];
+          const bVal = grid[blockRow * 3 + Math.floor(k / 3)][blockCol * 3 + (k % 3)];
+          if (rVal < 1 || rVal > 9 || colSet.has(cVal) || rowSet.has(rVal) || blockSet.has(bVal)) {
+            return false;
+          }
+          if (cVal < 1 || cVal > 9 || bVal < 1 || bVal > 9) {
+            return false;
+          }
+          rowSet.add(rVal);
+          colSet.add(cVal);
+          blockSet.add(bVal);
+        }
+        if (rowSet.size !== 9 || colSet.size !== 9 || blockSet.size !== 9) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    // Automatic post-solve audit verifying all Sudoku rules & original clues
+    function autoCheckSudokuRules(initialGrid, solvedGrid) {
+      const violations = [];
+
+      let emptyCount = 0;
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const val = solvedGrid[r][c];
+          if (!Number.isInteger(val) || val < 1 || val > 9) {
+            emptyCount++;
+          }
+        }
+      }
+      if (emptyCount > 0) {
+        violations.push(`${emptyCount} cell(s) are empty or outside 1–9`);
+      }
+
+      let alteredClues = 0;
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const clue = initialGrid[r][c];
+          if (clue !== 0 && solvedGrid[r][c] !== clue) {
+            alteredClues++;
+          }
+        }
+      }
+      if (alteredClues > 0) {
+        violations.push(`${alteredClues} initial clue(s) were overwritten`);
+      }
+
+      for (let r = 0; r < 9; r++) {
+        const seen = new Set();
+        for (let c = 0; c < 9; c++) {
+          const v = solvedGrid[r][c];
+          if (v >= 1 && v <= 9) seen.add(v);
+        }
+        if (seen.size !== 9) {
+          violations.push(`Row ${r + 1} is missing digits or has duplicates`);
+        }
+      }
+
+      for (let c = 0; c < 9; c++) {
+        const seen = new Set();
+        for (let r = 0; r < 9; r++) {
+          const v = solvedGrid[r][c];
+          if (v >= 1 && v <= 9) seen.add(v);
+        }
+        if (seen.size !== 9) {
+          violations.push(`Column ${c + 1} is missing digits or has duplicates`);
+        }
+      }
+
+      for (let boxR = 0; boxR < 3; boxR++) {
+        for (let boxC = 0; boxC < 3; boxC++) {
+          const seen = new Set();
+          for (let r = boxR * 3; r < boxR * 3 + 3; r++) {
+            for (let c = boxC * 3; c < boxC * 3 + 3; c++) {
+              const v = solvedGrid[r][c];
+              if (v >= 1 && v <= 9) seen.add(v);
+            }
+          }
+          if (seen.size !== 9) {
+            violations.push(`3x3 Box (${boxR + 1}, ${boxC + 1}) is missing digits or has duplicates`);
+          }
+        }
+      }
+
+      const passed = violations.length === 0;
+      return {
+        passed,
+        violations,
+        summary: passed
+          ? "Auto-Check PASSED: All 81 cells filled (1–9), 9 rows, 9 columns, 9 3×3 boxes valid, and all initial clues preserved."
+          : `Auto-Check FAILED: ${violations.join("; ")}.`
+      };
+    }
+
+    function solveWithTrace(initialGrid) {
+      const grid = cloneGrid(initialGrid);
+      let trace = [];
+
+      function createCandidates(workGrid) {
+        let loopAgain = true;
+        let candidates = [];
+
+        while (loopAgain) {
+          loopAgain = false;
+          candidates = [];
+
+          for (let i = 0; i < 9; i++) {
+            for (let j = 0; j < 9; j++) {
+              if (workGrid[i][j] !== 0) {
+                candidates.push([]);
+              } else {
+                const used = new Set();
+                for (let k = 0; k < 9; k++) {
+                  if (workGrid[i][k] !== 0) used.add(workGrid[i][k]);
+                  if (workGrid[k][j] !== 0) used.add(workGrid[k][j]);
+                }
+                const blockRow = Math.floor(i / 3);
+                const blockCol = Math.floor(j / 3);
+                for (let r = blockRow * 3; r < blockRow * 3 + 3; r++) {
+                  for (let c = blockCol * 3; c < blockCol * 3 + 3; c++) {
+                    if (workGrid[r][c] !== 0) used.add(workGrid[r][c]);
+                  }
+                }
+
+                const tmpCandidates = [];
+                for (let n = 1; n <= 9; n++) {
+                  if (!used.has(n)) tmpCandidates.push(n);
+                }
+                candidates.push(tmpCandidates);
+
+                if (tmpCandidates.length === 1) {
+                  workGrid[i][j] = tmpCandidates[0];
+                  trace.push([i, j, workGrid[i][j], 1]);
+                  loopAgain = true;
+                } else if (tmpCandidates.length === 0) {
+                  return { status: 1, grid: workGrid, candidates };
+                }
+              }
+            }
+          }
+
+          if (!loopAgain && !isFilled(workGrid)) {
+            for (let i = 0; i < 9; i++) {
+              for (let j = 0; j < 9; j++) {
+                if (workGrid[i][j] === 0) {
+                  let tmpCandidates = candidates[9 * i + j].slice();
+                  for (let k = 0; k < 9; k++) {
+                    if (k !== j) {
+                      const other = new Set(candidates[9 * i + k]);
+                      tmpCandidates = tmpCandidates.filter((v) => !other.has(v));
+                      if (tmpCandidates.length === 0) break;
+                    }
+                  }
+                  if (tmpCandidates.length === 1) {
+                    workGrid[i][j] = tmpCandidates[0];
+                    trace.push([i, j, workGrid[i][j], 2]);
+                    loopAgain = true;
+                  }
+                }
+
+                if (workGrid[i][j] === 0) {
+                  let tmpCandidates = candidates[9 * i + j].slice();
+                  for (let k = 0; k < 9; k++) {
+                    if (k !== i) {
+                      const other = new Set(candidates[9 * k + j]);
+                      tmpCandidates = tmpCandidates.filter((v) => !other.has(v));
+                      if (tmpCandidates.length === 0) break;
+                    }
+                  }
+                  if (tmpCandidates.length === 1) {
+                    workGrid[i][j] = tmpCandidates[0];
+                    trace.push([i, j, workGrid[i][j], 3]);
+                    loopAgain = true;
+                  }
+                }
+
+                if (workGrid[i][j] === 0) {
+                  let tmpCandidates = candidates[9 * i + j].slice();
+                  const blockRow = Math.floor(i / 3);
+                  const blockCol = Math.floor(j / 3);
+                  for (let k = 0; k < 9; k++) {
+                    const rowNumber = blockRow * 3 + Math.floor(k / 3);
+                    const colNumber = blockCol * 3 + (k % 3);
+                    if (rowNumber !== i || colNumber !== j) {
+                      const other = new Set(candidates[9 * rowNumber + colNumber]);
+                      tmpCandidates = tmpCandidates.filter((v) => !other.has(v));
+                      if (tmpCandidates.length === 0) break;
+                    }
+                  }
+                  if (tmpCandidates.length === 1) {
+                    workGrid[i][j] = tmpCandidates[0];
+                    trace.push([i, j, workGrid[i][j], 4]);
+                    loopAgain = true;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (isFilled(workGrid)) {
+          if (isValidSolution(workGrid)) {
+            return { status: 0, grid: workGrid, candidates };
+          }
+          return { status: 1, grid: workGrid, candidates };
+        }
+        return { status: 2, grid: workGrid, candidates };
+      }
+
+      function tryOut(workGrid, workCandidates) {
+        const traceBackup = trace.map((item) => item.slice());
+        for (let i = 0; i < 9; i++) {
+          for (let j = 0; j < 9; j++) {
+            if (workGrid[i][j] === 0) {
+              for (const triedNumber of workCandidates[i * 9 + j]) {
+                const myGrid = cloneGrid(workGrid);
+                trace = traceBackup.map((item) => item.slice());
+                myGrid[i][j] = triedNumber;
+                trace.push([i, j, myGrid[i][j], 5]);
+
+                const res1 = createCandidates(myGrid);
+                if (res1.status === 0) {
+                  return { solved: true, grid: res1.grid };
+                }
+                if (res1.status === 2) {
+                  const res2 = tryOut(res1.grid, cloneCandidates(res1.candidates));
+                  if (res2.solved) {
+                    return res2;
+                  }
+                }
+              }
+              return { solved: false, grid: workGrid };
+            }
+          }
+        }
+        return { solved: isValidSolution(workGrid), grid: workGrid };
+      }
+
+      const initialResult = createCandidates(grid);
+      if (initialResult.status === 0) {
+        return { solved: true, grid: initialResult.grid, trace };
+      }
+      if (initialResult.status === 2) {
+        const tryResult = tryOut(initialResult.grid, cloneCandidates(initialResult.candidates));
+        return { solved: tryResult.solved, grid: tryResult.grid, trace };
+      }
+      return { solved: false, grid: initialResult.grid, trace };
+    }
+
+    function buildStepSequence(initialGrid, solvedGrid) {
+      const working = cloneGrid(initialGrid);
+      const steps = [];
+
+      while (!isFilled(working)) {
+        let placed = false;
+
+        for (let r = 0; r < 9 && !placed; r++) {
+          for (let c = 0; c < 9 && !placed; c++) {
+            if (working[r][c] !== 0) continue;
+            const cands = getCellCandidates(working, r, c);
+            if (cands.length === 1) {
+              const val = cands[0];
+              working[r][c] = val;
+              steps.push({ r, c, val, ruleId: 1 });
+              placed = true;
+            }
+          }
+        }
+        if (placed) continue;
+
+        for (let r = 0; r < 9 && !placed; r++) {
+          for (let c = 0; c < 9 && !placed; c++) {
+            if (working[r][c] !== 0) continue;
+            const cands = getCellCandidates(working, r, c);
+
+            for (const cand of cands) {
+              let onlyInRow = true;
+              for (let k = 0; k < 9; k++) {
+                if (k !== c && working[r][k] === 0 && getCellCandidates(working, r, k).includes(cand)) {
+                  onlyInRow = false;
+                  break;
+                }
+              }
+              if (onlyInRow) {
+                working[r][c] = cand;
+                steps.push({ r, c, val: cand, ruleId: 2 });
+                placed = true;
+                break;
+              }
+
+              let onlyInCol = true;
+              for (let k = 0; k < 9; k++) {
+                if (k !== r && working[k][c] === 0 && getCellCandidates(working, k, c).includes(cand)) {
+                  onlyInCol = false;
+                  break;
+                }
+              }
+              if (onlyInCol) {
+                working[r][c] = cand;
+                steps.push({ r, c, val: cand, ruleId: 3 });
+                placed = true;
+                break;
+              }
+
+              let onlyInBox = true;
+              const boxR = Math.floor(r / 3) * 3;
+              const boxC = Math.floor(c / 3) * 3;
+              for (let br = boxR; br < boxR + 3 && onlyInBox; br++) {
+                for (let bc = boxC; bc < boxC + 3; bc++) {
+                  if ((br !== r || bc !== c) && working[br][bc] === 0 && getCellCandidates(working, br, bc).includes(cand)) {
+                    onlyInBox = false;
+                    break;
+                  }
+                }
+              }
+              if (onlyInBox) {
+                working[r][c] = cand;
+                steps.push({ r, c, val: cand, ruleId: 4 });
+                placed = true;
+                break;
+              }
+            }
+          }
+        }
+        if (placed) continue;
+
+        for (let r = 0; r < 9 && !placed; r++) {
+          for (let c = 0; c < 9 && !placed; c++) {
+            if (working[r][c] === 0) {
+              const val = solvedGrid[r][c];
+              working[r][c] = val;
+              steps.push({ r, c, val, ruleId: 5 });
+              placed = true;
+            }
+          }
+        }
+      }
+
+      return steps;
+    }
+
+    function getCellCandidates(grid, r, c) {
+      if (grid[r][c] !== 0) return [];
+      const used = new Set();
+      for (let k = 0; k < 9; k++) {
+        if (grid[r][k] !== 0) used.add(grid[r][k]);
+        if (grid[k][c] !== 0) used.add(grid[k][c]);
+      }
+      const boxR = Math.floor(r / 3) * 3;
+      const boxC = Math.floor(c / 3) * 3;
+      for (let br = boxR; br < boxR + 3; br++) {
+        for (let bc = boxC; bc < boxC + 3; bc++) {
+          if (grid[br][bc] !== 0) used.add(grid[br][bc]);
+        }
+      }
+      const list = [];
+      for (let n = 1; n <= 9; n++) {
+        if (!used.has(n)) list.push(n);
+      }
+      return list;
+    }
+
+    function runStepByStep() {
+      if (!cluesLocked || !savedInputGrid) {
+        statusEl.textContent = "Please click 'Lock Clues' first before using Step by Step.";
+        statusEl.className = "status error";
+        return;
+      }
+
+      clearCheckBanner();
+      const { matrix, hasConflicts } = validateAndHighlight();
+      if (hasConflicts) {
+        statusEl.textContent = "Cannot step: resolve conflicting digits in rows, columns, or 3x3 boxes first.";
+        statusEl.className = "status error";
+        return;
+      }
+
+      if (!stepSession) {
+        const result = solveWithTrace(matrix);
+        if (!result.solved || !isValidSolution(result.grid)) {
+          statusEl.textContent = "No valid solution found from current board (check manual entries or click Reset to Clues).";
+          statusEl.className = "status error";
+          checkBannerEl.className = "check-banner fail";
+          checkBannerEl.textContent = "Auto-Check: Solver did not find a complete valid grid from the current entries.";
+          traceLogEl.textContent = "Solver reached a dead end with no valid solution.";
+          return;
+        }
+
+        const currentBoard = cloneGrid(matrix);
+        const steps = buildStepSequence(currentBoard, result.grid);
+        stepSession = {
+          initialClues: cloneGrid(savedInputGrid),
+          currentGrid: currentBoard,
+          solvedGrid: result.grid,
+          steps,
+          index: 0,
+          modes: new Map(solvedCellModes),
+          logs: []
+        };
+      }
+
+      if (stepSession.index >= stepSession.steps.length) {
+        const finalMatrix = getMatrix();
+        const ruleCheck = autoCheckSudokuRules(stepSession.initialClues, finalMatrix);
+        checkBannerEl.className = `check-banner ${ruleCheck.passed ? "pass" : "fail"}`;
+        checkBannerEl.textContent = ruleCheck.summary;
+        statusEl.textContent = "All cells are already filled.";
+        statusEl.className = "status";
+        stepBtn.textContent = "Step by Step";
+        return;
+      }
+
+      const step = stepSession.steps[stepSession.index];
+      stepSession.currentGrid[step.r][step.c] = step.val;
+      stepSession.modes.set(`${step.r},${step.c}`, step.ruleId);
+      latestStepKey = `${step.r},${step.c}`;
+      stepSession.index += 1;
+
+      const line = formatReasoningStep(stepSession.index, step.r, step.c, step.val, step.ruleId);
+      stepSession.logs.push(line);
+
+      setMatrix(stepSession.currentGrid, new Map(stepSession.modes));
+      traceLogEl.textContent = stepSession.logs.join("\n");
+      traceLogEl.scrollTop = traceLogEl.scrollHeight;
+
+      const remaining = stepSession.steps.length - stepSession.index;
+      if (remaining > 0) {
+        stepBtn.textContent = `Next Step (${stepSession.index}/${stepSession.steps.length})`;
+        statusEl.textContent = `Filled Row ${step.r + 1}, Col ${step.c + 1} with ${step.val}. ${remaining} cell(s) remaining.`;
+        statusEl.className = "status";
+      } else {
+        latestStepKey = null;
+        validateAndHighlight();
+        stepBtn.textContent = "Step by Step";
+
+        const finalMatrix = getMatrix();
+        const ruleCheck = autoCheckSudokuRules(stepSession.initialClues, finalMatrix);
+        checkBannerEl.className = `check-banner ${ruleCheck.passed ? "pass" : "fail"}`;
+        checkBannerEl.textContent = ruleCheck.summary;
+
+        traceLogEl.textContent = [ruleCheck.summary, stepSession.logs.join("\n")].join("\n\n");
+        outputEl.value = JSON.stringify(
+          {
+            solved: true,
+            rulesPassed: ruleCheck.passed,
+            ruleViolations: ruleCheck.violations,
+            steps: stepSession.steps.length,
+            puzzle81: finalMatrix.flat().join(""),
+            grid: finalMatrix
+          },
+          null,
+          2
+        );
+        statusEl.textContent = `Completed all ${stepSession.steps.length} step(s) and verified rules.`;
+        statusEl.className = ruleCheck.passed ? "status" : "status error";
+        stepSession = null;
+      }
+    }
+
+    function runSolver() {
+      if (!cluesLocked || !savedInputGrid) {
+        statusEl.textContent = "Please click 'Lock Clues' first before solving.";
+        statusEl.className = "status error";
+        return;
+      }
+
+      clearCheckBanner();
+      const { matrix, hasConflicts } = validateAndHighlight();
+      if (hasConflicts) {
+        statusEl.textContent = "Cannot solve: resolve conflicting digits in rows, columns, or 3x3 boxes first.";
+        statusEl.className = "status error";
+        return;
+      }
+
+      // If a Step by Step session is active, preserve prior steps and complete the rest seamlessly
+      if (stepSession) {
+        const activeSession = stepSession;
+        const alreadyStepped = activeSession.index;
+
+        for (let i = activeSession.index; i < activeSession.steps.length; i++) {
+          const step = activeSession.steps[i];
+          activeSession.currentGrid[step.r][step.c] = step.val;
+          activeSession.modes.set(`${step.r},${step.c}`, step.ruleId);
+          activeSession.logs.push(
+            formatReasoningStep(i + 1, step.r, step.c, step.val, step.ruleId)
+          );
+        }
+        activeSession.index = activeSession.steps.length;
+
+        resetStepSession();
+        setMatrix(activeSession.currentGrid, new Map(activeSession.modes));
+
+        const finalRenderedMatrix = getMatrix();
+        const ruleCheck = autoCheckSudokuRules(activeSession.initialClues, finalRenderedMatrix);
+
+        checkBannerEl.className = `check-banner ${ruleCheck.passed ? "pass" : "fail"}`;
+        checkBannerEl.textContent = ruleCheck.summary;
+
+        traceLogEl.textContent = [
+          ruleCheck.summary,
+          activeSession.logs.length ? activeSession.logs.join("\n") : "Puzzle was already completely filled."
+        ].join("\n\n");
+        traceLogEl.scrollTop = traceLogEl.scrollHeight;
+
+        const solved81 = finalRenderedMatrix.flat().join("");
+        outputEl.value = JSON.stringify(
+          {
+            solved: true,
+            rulesPassed: ruleCheck.passed,
+            ruleViolations: ruleCheck.violations,
+            steps: activeSession.steps.length,
+            puzzle81: solved81,
+            grid: finalRenderedMatrix
+          },
+          null,
+          2
+        );
+
+        if (ruleCheck.passed) {
+          const remainingCount = activeSession.steps.length - alreadyStepped;
+          statusEl.textContent = `Completed remaining ${remainingCount} step(s) (${activeSession.steps.length} total). Preserved ${alreadyStepped} prior step(s).`;
+          statusEl.className = "status";
+        } else {
+          statusEl.textContent = "Warning: Post-solve rule check detected an issue.";
+          statusEl.className = "status error";
+        }
+        return;
+      }
+
+      resetStepSession();
+
+      const result = solveWithTrace(matrix);
+      if (!result.solved) {
+        statusEl.textContent = "No valid solution found from current board (check manual entries or click Reset to Clues).";
+        statusEl.className = "status error";
+        checkBannerEl.className = "check-banner fail";
+        checkBannerEl.textContent = "Auto-Check: Solver did not find a complete valid grid from the current entries.";
+        traceLogEl.textContent = result.trace.length
+          ? result.trace
+              .map(([r, c, val, ruleId], idx) => formatReasoningStep(idx + 1, r, c, val, ruleId))
+              .join("\n")
+          : "Solver reached a dead end with no valid solution.";
+        return;
+      }
+
+      const modes = new Map(solvedCellModes);
+      for (const [r, c, , ruleId] of result.trace) {
+        if (matrix[r][c] === 0) {
+          modes.set(`${r},${c}`, ruleId);
+        }
+      }
+
+      setMatrix(result.grid, modes);
+
+      const finalRenderedMatrix = getMatrix();
+      const ruleCheck = autoCheckSudokuRules(savedInputGrid, finalRenderedMatrix);
+
+      checkBannerEl.className = `check-banner ${ruleCheck.passed ? "pass" : "fail"}`;
+      checkBannerEl.textContent = ruleCheck.summary;
+
+      const lines = result.trace.map(
+        ([r, c, val, ruleId], idx) => formatReasoningStep(idx + 1, r, c, val, ruleId)
+      );
+      traceLogEl.textContent = [
+        ruleCheck.summary,
+        lines.length ? lines.join("\n") : "Puzzle was already completely filled."
+      ].join("\n\n");
+
+      const solved81 = finalRenderedMatrix.flat().join("");
+      outputEl.value = JSON.stringify(
+        {
+          solved: true,
+          rulesPassed: ruleCheck.passed,
+          ruleViolations: ruleCheck.violations,
+          steps: result.trace.length,
+          puzzle81: solved81,
+          grid: finalRenderedMatrix
+        },
+        null,
+        2
+      );
+
+      if (ruleCheck.passed) {
+        statusEl.textContent = `Solved in ${result.trace.length} step(s). Blue/magenta cells show newly filled digits.`;
+        statusEl.className = "status";
+      } else {
+        statusEl.textContent = "Warning: Post-solve rule check detected an issue.";
+        statusEl.className = "status error";
+      }
+    }
+
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
+      cameraPanel.classList.remove("open");
+    }
+
+    async function openCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        photoInput.click();
+        return;
+      }
+
+      try {
+        stopCamera();
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1600 },
+            height: { ideal: 1200 }
+          },
+          audio: false
+        });
+        videoEl.srcObject = mediaStream;
+        cameraPanel.classList.add("open");
+        statusEl.textContent = "Camera active. Frame the Sudoku puzzle and click Capture & Read.";
+        statusEl.className = "status";
+      } catch {
+        statusEl.textContent = "Camera access unavailable; opening photo picker instead.";
+        statusEl.className = "status";
+        photoInput.click();
+      }
+    }
+
+    function imageSourceToJpegBase64(source, maxDim = 1400) {
+      const srcW = source.videoWidth || source.naturalWidth || source.width;
+      const srcH = source.videoHeight || source.naturalHeight || source.height;
+      if (!srcW || !srcH) {
+        throw new Error("Image is not ready yet.");
+      }
+      const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+      const w = Math.round(srcW * scale);
+      const h = Math.round(srcH * scale);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      // Fill solid white first so transparent PNG regions don't turn black
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(source, 0, 0, w, h);
+
+      const dataUrl = canvas.toDataURL("image/png");
+      return {
+        dataUrl,
+        base64: dataUrl.split(",")[1],
+        mimeType: "image/png"
+      };
+    }
+
+    async function extractSudokuWithGemini(base64Data, mimeType) {
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        apiBar.classList.add("open");
+        apiKeyInput.focus();
+        throw new Error("Please enter and save your Gemini API key above before scanning or uploading.");
+      }
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const prompt = [
+        "Carefully transcribe this 9x9 Sudoku grid.",
+        "Notice the 9x9 grid is divided by thicker lines into three vertical bands (columns 1-3, columns 4-6, columns 7-9) and three horizontal bands (rows 1-3, rows 4-6, rows 7-9).",
+        "Inspect each row from row 1 (top) to row 9 (bottom), and within each row inspect each of the 9 cells from column 1 (left) to column 9 (right).",
+        "Pay special attention to empty cells so digits stay in their exact column index (1 through 9). Use 0 for every empty cell and 1-9 for printed clue digits.",
+        "Return JSON with `rows` containing 9 objects (`rowNumber` 1..9 and `cells` array of exact length 9)."
+      ].join(" ");
+
+      const payload = {
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: base64Data
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              rows: {
+                type: "ARRAY",
+                description: "9 row objects ordered from top (row 1) to bottom (row 9)",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    rowNumber: { type: "INTEGER" },
+                    cells: {
+                      type: "ARRAY",
+                      description: "Exact 9 integers for columns 1..9 (0 for blank, 1-9 for digit)",
+                      items: { type: "INTEGER" }
+                    }
+                  },
+                  required: ["rowNumber", "cells"]
+                }
+              }
+            },
+            required: ["rows"]
+          }
+        }
+      };
+
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        const msg = result?.error?.message || `Gemini API error (${response.status})`;
+        throw new Error(msg);
+      }
+
+      const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        throw new Error("Gemini returned an empty response.");
+      }
+
+      const parsed = JSON.parse(text);
+      if (!Array.isArray(parsed.rows) || parsed.rows.length !== 9) {
+        throw new Error("Unexpected grid format returned by Gemini.");
+      }
+
+      const sortedRows = parsed.rows
+        .slice()
+        .sort((a, b) => (Number(a.rowNumber) || 0) - (Number(b.rowNumber) || 0));
+
+      return sortedRows.map((rowObj) =>
+        Array.from({ length: 9 }, (_, c) => {
+          const n = Number(rowObj?.cells?.[c]);
+          return Number.isInteger(n) && n >= 1 && n <= 9 ? n : 0;
+        })
+      );
+    }
+
+    async function processSourceWithGemini(source, previewUrl) {
+      if (isProcessing) return;
+      isProcessing = true;
+      updateControlStates();
+
+      try {
+        resetStepSession();
+        clearCheckBanner();
+        savedInputGrid = null;
+        statusEl.textContent = "Sending puzzle image to Gemini...";
+        statusEl.className = "status";
+
+        const { dataUrl, base64, mimeType } = imageSourceToJpegBase64(source);
+        photoPreview.src = previewUrl || dataUrl;
+        photoPreviewWrap.classList.add("visible");
+
+        const grid = await extractSudokuWithGemini(base64, mimeType);
+        setMatrix(grid, new Map());
+        lockCurrentClues(grid, false);
+        outputEl.value = "";
+        traceLogEl.textContent = "Puzzle loaded and clues locked. Fill cells manually, or click Step by Step or Solve.";
+        stopCamera();
+
+        const { hasConflicts, clueCount } = validateAndHighlight();
+        if (!hasConflicts) {
+          statusEl.textContent = `Gemini extracted and locked ${clueCount} clues. Solve manually, or click Step by Step / Solve.`;
+          statusEl.className = "status";
+        }
+      } catch (err) {
+        statusEl.textContent = err.message || "Failed to read puzzle image.";
+        statusEl.className = "status error";
+      } finally {
+        isProcessing = false;
+        updateControlStates();
+      }
+    }
+
+    scanCameraBtn.addEventListener("click", openCamera);
+    closeCameraBtn.addEventListener("click", stopCamera);
+
+    captureBtn.addEventListener("click", () => {
+      if (!videoEl.videoWidth || !videoEl.videoHeight) {
+        statusEl.textContent = "Camera stream is still initializing; please wait a second.";
+        statusEl.className = "status error";
+        return;
+      }
+      processSourceWithGemini(videoEl);
+    });
+
+    uploadPhotoBtn.addEventListener("click", () => photoInput.click());
+
+    hidePhotoBtn.addEventListener("click", () => {
+      photoPreviewWrap.classList.remove("visible");
+    });
+
+    photoInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        const img = new Image();
+        img.onload = async () => {
+          await processSourceWithGemini(img, dataUrl);
+          photoInput.value = "";
+        };
+        img.onerror = () => {
+          statusEl.textContent = "Unable to decode selected image file.";
+          statusEl.className = "status error";
+          photoInput.value = "";
+        };
+        img.src = dataUrl;
+      };
+      reader.onerror = () => {
+        statusEl.textContent = "Unable to read selected file.";
+        statusEl.className = "status error";
+        photoInput.value = "";
+      };
+      reader.readAsDataURL(file);
+    });
+
+    window.addEventListener("beforeunload", stopCamera);
+
+    function saveCluesToFile() {
+      const cluesToSave = cluesLocked && savedInputGrid ? cloneGrid(savedInputGrid) : getMatrix();
+      const clueCount = cluesToSave.flat().filter((v) => v !== 0).length;
+      if (clueCount === 0) {
+        statusEl.textContent = "No clues to save. Enter or load a puzzle first.";
+        statusEl.className = "status error";
+        return;
+      }
+
+      const payload = {
+        type: "sudoku-clues",
+        savedAt: new Date().toISOString(),
+        clueCount,
+        puzzle81: cluesToSave.flat().join(""),
+        grid: cluesToSave
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `sudoku-clues-${dateStamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      statusEl.textContent = `Saved ${clueCount} clue(s) to ${link.download}.`;
+      statusEl.className = "status";
+    }
+
+    function parseLoadedClues(rawText) {
+      const trimmed = rawText.trim();
+      // Support raw 81-character puzzle string as well as JSON files
+      if (/^[0-9.]{81}$/.test(trimmed)) {
+        const digits = trimmed.replace(/\./g, "0").split("").map(Number);
+        return Array.from({ length: 9 }, (_, r) => digits.slice(r * 9, r * 9 + 9));
+      }
+
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed.grid) && parsed.grid.length === 9 && parsed.grid.every((row) => Array.isArray(row) && row.length === 9)) {
+        return parsed.grid.map((row) =>
+          row.map((val) => {
+            const n = Number(val);
+            return Number.isInteger(n) && n >= 1 && n <= 9 ? n : 0;
+          })
+        );
+      }
+
+      if (typeof parsed.puzzle81 === "string" && /^[0-9.]{81}$/.test(parsed.puzzle81.trim())) {
+        const digits = parsed.puzzle81.trim().replace(/\./g, "0").split("").map(Number);
+        return Array.from({ length: 9 }, (_, r) => digits.slice(r * 9, r * 9 + 9));
+      }
+
+      if (Array.isArray(parsed) && parsed.length === 9 && parsed.every((row) => Array.isArray(row) && row.length === 9)) {
+        return parsed.map((row) =>
+          row.map((val) => {
+            const n = Number(val);
+            return Number.isInteger(n) && n >= 1 && n <= 9 ? n : 0;
+          })
+        );
+      }
+
+      throw new Error("Invalid clue file format. Expected a JSON file with a 9x9 'grid' or 81-char 'puzzle81'.");
+    }
+
+    saveCluesBtn.addEventListener("click", saveCluesToFile);
+    loadCluesBtn.addEventListener("click", () => cluesFileInput.click());
+
+    cluesFileInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const loadedGrid = parseLoadedClues(String(reader.result || ""));
+          stopCamera();
+          resetStepSession();
+          clearCheckBanner();
+          photoPreviewWrap.classList.remove("visible");
+          setMatrix(loadedGrid, new Map());
+          lockCurrentClues(loadedGrid, false);
+          outputEl.value = "";
+          traceLogEl.textContent = `Loaded clues from "${file.name}". Fill cells manually, or click Step by Step or Solve.`;
+
+          const { hasConflicts, clueCount } = validateAndHighlight();
+          if (!hasConflicts) {
+            statusEl.textContent = `Loaded and locked ${clueCount} clue(s) from "${file.name}".`;
+            statusEl.className = "status";
+          }
+        } catch (err) {
+          statusEl.textContent = err.message || "Failed to load clue file.";
+          statusEl.className = "status error";
+        } finally {
+          cluesFileInput.value = "";
+        }
+      };
+      reader.onerror = () => {
+        statusEl.textContent = "Unable to read selected clue file.";
+        statusEl.className = "status error";
+        cluesFileInput.value = "";
+      };
+      reader.readAsText(file);
+    });
+
+    lockCluesBtn.addEventListener("click", () => {
+      if (cluesLocked) {
+        unlockCluesForEditing();
+      } else {
+        const { matrix, hasConflicts } = validateAndHighlight();
+        if (hasConflicts) {
+          statusEl.textContent = "Resolve conflicting clues before locking.";
+          statusEl.className = "status error";
+          return;
+        }
+        lockCurrentClues(matrix, true);
+        validateAndHighlight();
+      }
+    });
+
+    stepBtn.addEventListener("click", runStepByStep);
+    solveBtn.addEventListener("click", runSolver);
+    resetCluesBtn.addEventListener("click", resetToClues);
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      resetStepSession();
+      clearCheckBanner();
+      savedInputGrid = null;
+      cluesLocked = false;
+      updateLockUI();
+      setMatrix(Array.from({ length: 9 }, () => Array(9).fill(0)), new Map());
+      outputEl.value = "";
+      traceLogEl.textContent = "Enter or scan a puzzle and click Step by Step or Solve.";
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const { matrix, hasConflicts, clueCount } = validateAndHighlight();
+      const flatString = matrix.flat().join("");
+      outputEl.value = JSON.stringify(
+        {
+          puzzle81: flatString,
+          clueCount,
+          validInitialClues: !hasConflicts,
+          grid: matrix
+        },
+        null,
+        2
+      );
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      if (!outputEl.value) {
+        document.getElementById("exportBtn").click();
+      }
+      try {
+        await navigator.clipboard.writeText(outputEl.value);
+        statusEl.textContent = "Copied puzzle data to clipboard.";
+        statusEl.className = "status";
+      } catch {
+        outputEl.select();
+        document.execCommand("copy");
+        statusEl.textContent = "Selected output text for copying.";
+        statusEl.className = "status";
+      }
+    });
+
+    initApiKeyUI();
+    buildGrid();
+    updateLockUI();
+    validateAndHighlight();
+  </script>
+</body>
+</html>
