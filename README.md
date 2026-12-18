@@ -26,8 +26,8 @@ A lightweight, single-file HTML/CSS/JavaScript web app for entering, scanning, s
 
 ## Getting Started
 
-1. Download or clone this repository, or open it directly at https://leohmeng1.github.io/sudoku-solver/
-2. Open `sudoku.html` directly in any modern web browser (or deploy it easily via **GitHub Pages**).
+1. Use Online (Recommended): Open the live app directly at https://leohmeng1.github.io/sudoku-solver/.
+2. Run Locally: Download or clone this repository and open sudoku.html in any modern web browser.
 3. Enter a puzzle manually, load a saved JSON file, or set up your Gemini API key to scan/upload a photo.
 
 ### Using Camera Scan or Photo Upload
