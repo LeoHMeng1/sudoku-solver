@@ -54,7 +54,3 @@ A lightweight, single-file HTML/CSS/JavaScript web app for entering, scanning, s
 | | `Clear Grid` | Resets the entire board and unlocks clues. |
 | **Export** | `Export Puzzle` | Outputs the 81-character string and 9×9 matrix as JSON. |
 | | `Copy Output` | Copies the generated JSON output to your clipboard. |
-
-## Recommended GitHub Topics
-
-`sudoku-solver` `web-app` `gemini-api` `step-solve` `camera-scan` `photo-upload` `json-save-load` `single-file-html`
